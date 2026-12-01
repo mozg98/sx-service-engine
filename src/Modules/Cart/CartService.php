@@ -24,6 +24,7 @@ final class CartService implements Module
         add_filter('woocommerce_product_supports', [$this, 'productSupports'], 20, 3);
         add_filter('woocommerce_add_to_cart_redirect', [$this, 'checkoutRedirect'], 20, 2);
         add_filter('woocommerce_add_to_cart_validation', [$this, 'validateAddition'], 20, 4);
+        add_action('woocommerce_cart_loaded_from_session', [$this, 'normalizeSavedQuantities']);
         add_action('woocommerce_check_cart_items', [$this, 'checkCart']);
         add_filter('woocommerce_cart_needs_shipping', [$this, 'needsShipping']);
         add_filter('woocommerce_cart_needs_shipping_address', [$this, 'needsShipping']);
@@ -111,6 +112,23 @@ final class CartService implements Module
         }
 
         return true;
+    }
+
+    public function normalizeSavedQuantities(WC_Cart $cart): void
+    {
+        $changed = false;
+
+        foreach ($cart->get_cart() as $key => $item) {
+            $product = $item['data'] ?? null;
+            if ($product instanceof WC_Product && $item['quantity'] > 1 && ServiceProduct::isService($product)) {
+                $cart->set_quantity($key, 1, false);
+                $changed = true;
+            }
+        }
+
+        if ($changed) {
+            $cart->calculate_totals();
+        }
     }
 
     public function checkCart(): void

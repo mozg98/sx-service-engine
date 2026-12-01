@@ -75,4 +75,6 @@ jobs:
           cp -r sx-service-engine.php src "$site/wp-content/plugins/sx-service-engine/"
           wp_cli plugin activate sx-service-engine
           wp_cli option update woocommerce_custom_orders_table_enabled "$SX_HPOS"
+          wp_cli option update woocommerce_cod_settings '{"enabled":"yes","enable_for_virtual":"yes"}' --format=json
           wp_cli eval 'require "/plugin/tests/smoke.php";'
+          wp_cli eval 'define("SX_PURCHASE_SMOKE", true); require "/plugin/tests/smoke.php";'

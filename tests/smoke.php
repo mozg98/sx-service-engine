@@ -45,6 +45,12 @@ function sx_test_product(string $name, string $price, bool $isQuote): WC_Product
 
 function sx_test_checkout(array $data): array
 {
+    wc_maybe_define_constant('WOOCOMMERCE_CHECKOUT', true);
+    wc_maybe_define_constant('DOING_AJAX', true);
+    add_filter('wp_die_ajax_handler', static fn () => static function (): void {
+        throw new SXTestCheckoutResponse();
+    });
+
     $_POST = wp_slash($data);
     $_REQUEST = $_POST;
     ob_start();
@@ -59,7 +65,7 @@ function sx_test_checkout(array $data): array
     throw new RuntimeException('WooCommerce did not send the checkout response.');
 }
 
-update_option('woocommerce_enable_guest_checkout', 'no');
+update_option('woocommerce_enable_guest_checkout', defined('SX_PURCHASE_SMOKE') ? 'yes' : 'no');
 update_option('admin_email', 'admin@example.com');
 
 $expectHpos = getenv('SX_HPOS');
@@ -77,6 +83,30 @@ $service = sx_test_product('Quote fixture', '0', true);
 $priced = sx_test_product('Priced quote fixture', '50000', true);
 $standard = sx_test_product('Purchase fixture', '100', false);
 
+if (defined('SX_PURCHASE_SMOKE')) {
+    WC()->cart->add_to_cart($standard->get_id(), 2);
+    sx_test(!empty(WC()->checkout()->get_checkout_fields('billing')['billing_address_1']), 'Standard checkout preserves the address fields');
+    $response = sx_test_checkout([
+        'billing_first_name' => 'Taylor',
+        'billing_last_name' => 'Test',
+        'billing_country' => 'US',
+        'billing_address_1' => '100 Example Road',
+        'billing_city' => 'Los Angeles',
+        'billing_state' => 'CA',
+        'billing_postcode' => '90001',
+        'billing_phone' => '+1 213 555 0100',
+        'billing_email' => 'buyer@example.com',
+        'payment_method' => 'cod',
+        'woocommerce-process-checkout-nonce' => wp_create_nonce('woocommerce-process_checkout'),
+    ]);
+    sx_test(($response['result'] ?? '') === 'success', 'Native purchase checkout processes successfully');
+    $order = wc_get_order($response['order_id'] ?? 0);
+    sx_test($order instanceof WC_Order && $order->get_payment_method() === 'cod', 'Native gateway creates the purchase');
+    sx_test(!QuoteStatus::isQuote($order) && (float) $order->get_total() === 200.0, 'Purchase keeps its WooCommerce amount and status');
+
+    return;
+}
+
 sx_test(str_contains($priced->get_price_html(), 'от '), 'Marked catalog price has the from prefix');
 sx_test((float) $priced->get_price() === 50000.0, 'Catalog pricing does not mutate numeric prices');
 sx_test(!str_contains($standard->get_price_html(), 'от '), 'Standard product retains native HTML');
@@ -91,7 +121,10 @@ sx_test(!apply_filters('woocommerce_add_to_cart_validation', true, $service->get
 WC()->cart->empty_cart();
 wc_clear_notices();
 
-WC()->cart->add_to_cart($service->get_id());
+$line = WC()->cart->add_to_cart($service->get_id());
+WC()->cart->set_quantity($line, 3);
+do_action('woocommerce_cart_loaded_from_session', WC()->cart);
+sx_test(WC()->cart->get_cart_item($line)['quantity'] === 1, 'Saved cart quantities normalize after a product becomes a service');
 sx_test(CartService::mode() === CartService::QUOTE, 'Marked product uses quote flow');
 sx_test(!apply_filters('woocommerce_add_to_cart_validation', true, $standard->get_id(), 1), 'Regular product cannot be added to quote cart');
 wc_clear_notices();
@@ -144,14 +177,6 @@ $errors = new WP_Error();
 do_action('woocommerce_after_checkout_validation', array_replace($submitted, [CheckoutFields::CALLBACK_DATE => '2025-02-29']), $errors);
 sx_test(in_array('sx_callback_date', $errors->get_error_codes(), true), 'Invalid callback date fails server validation');
 
-if (!defined('DOING_AJAX')) {
-    define('DOING_AJAX', true);
-}
-wc_maybe_define_constant('WOOCOMMERCE_CHECKOUT', true);
-add_filter('wp_die_ajax_handler', static fn () => static function (): void {
-    throw new SXTestCheckoutResponse();
-});
-
 $mails = [];
 add_filter('pre_wp_mail', static function ($value, $mail) use (&$mails) {
     $mails[] = $mail;
@@ -161,7 +186,7 @@ add_filter('pre_wp_mail', static function ($value, $mail) use (&$mails) {
 
 $before = count(wc_get_orders(['status' => QuoteStatus::STATUS, 'limit' => -1, 'return' => 'ids']));
 $response = sx_test_checkout($submitted);
-sx_test(($response['result'] ?? '') === 'success', 'Classic WooCommerce checkout succeeds: ' . wp_json_encode($response));
+sx_test(($response['result'] ?? '') === 'success', 'Classic WooCommerce checkout succeeds: ' . ($response['result'] ?? 'missing response'));
 
 $quotes = wc_get_orders(['status' => QuoteStatus::STATUS, 'limit' => -1, 'orderby' => 'ID', 'order' => 'DESC']);
 sx_test(count($quotes) === $before + 1, 'Exactly one quote is persisted');

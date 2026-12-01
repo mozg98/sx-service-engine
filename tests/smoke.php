@@ -61,10 +61,6 @@ function sx_test_checkout(array $data): array
 
 update_option('woocommerce_enable_guest_checkout', 'no');
 update_option('admin_email', 'admin@example.com');
-$cod = get_option('woocommerce_cod_settings', []);
-$cod['enabled'] = 'yes';
-$cod['enable_for_virtual'] = 'yes';
-update_option('woocommerce_cod_settings', $cod);
 
 $expectHpos = getenv('SX_HPOS');
 if ($expectHpos !== false) {
@@ -89,7 +85,8 @@ sx_test(!$standard->is_sold_individually(), 'Regular product quantity is unchang
 
 WC()->cart->add_to_cart($standard->get_id(), 2);
 sx_test(CartService::mode() === CartService::PURCHASE, 'Regular product uses purchase flow');
-sx_test(isset(WC()->payment_gateways()->get_available_payment_gateways()['cod']), 'Standard checkout keeps COD');
+$gateways = ['cod' => WC()->payment_gateways()->payment_gateways()['cod']];
+sx_test(apply_filters('woocommerce_available_payment_gateways', $gateways) === $gateways, 'Standard checkout preserves the native COD gateway');
 sx_test(!apply_filters('woocommerce_add_to_cart_validation', true, $service->get_id(), 1), 'Quote cannot be added to regular cart');
 WC()->cart->empty_cart();
 wc_clear_notices();

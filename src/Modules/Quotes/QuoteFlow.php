@@ -82,7 +82,7 @@ final class QuoteFlow implements Module
     {
         $product = $item['data'] ?? null;
         if ($product instanceof WC_Product && ServiceProduct::isQuote($product)) {
-            return PriceFormatter::format($html, $product);
+            return PriceFormatter::format($html, $product, 'cart');
         }
 
         return $html;

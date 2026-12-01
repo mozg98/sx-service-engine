@@ -13,7 +13,7 @@ function sx_test_price_text(string $html): string
 }
 
 update_option('woocommerce_currency', 'RUB');
-update_option('woocommerce_currency_pos', 'right_space');
+update_option('woocommerce_currency_pos', 'left');
 update_option('woocommerce_price_thousand_sep', '');
 update_option('woocommerce_price_decimal_sep', ',');
 update_option('woocommerce_price_num_decimals', 0);

@@ -136,6 +136,7 @@ final class PriceFormatter implements Module
 
         return wc_price($amount, [
             'currency' => 'RUB',
+            'price_format' => '%2$s&nbsp;%1$s',
             'thousand_separator' => "\u{00A0}",
             'decimal_separator' => ',',
             'decimals' => $decimals,

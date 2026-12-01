@@ -29,4 +29,4 @@ wp sx-service-engine mark-services <ID1> <ID2> ... --apply
 
 ## Проверки
 
-`tests/smoke.php` запускается командой `wp eval-file /path/to/smoke.php` на отдельной установке WordPress с включёнными WooCommerce и SX Service Engine. Тест создаёт карточки и заявки, меняет настройки магазина и перехватывает отправку писем на время процесса.
+`tests/smoke.php` запускается командой `wp eval 'require "/absolute/path/to/smoke.php";'` на отдельной установке WordPress с включёнными WooCommerce и SX Service Engine. Тест создаёт карточки и заявки, меняет настройки магазина и перехватывает отправку писем на время процесса.

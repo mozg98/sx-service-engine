@@ -59,7 +59,8 @@ jobs:
           mkdir "$site"
           wp_cli() {
             docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e SX_HPOS \
-              -v "$site:/var/www/html" -v "$PWD:/plugin:ro" "$PHP_IMAGE" wp --path=/var/www/html "$@"
+              -v "$site:/var/www/html" -v "$PWD:/plugin:ro" --entrypoint php "$PHP_IMAGE" \
+              -d memory_limit=512M /usr/local/bin/wp --path=/var/www/html "$@"
           }
 
           wp_cli core download --version="$WP_VERSION"
@@ -74,4 +75,4 @@ jobs:
           cp -r sx-service-engine.php src "$site/wp-content/plugins/sx-service-engine/"
           wp_cli plugin activate sx-service-engine
           wp_cli option update woocommerce_custom_orders_table_enabled "$SX_HPOS"
-          wp_cli eval-file /plugin/tests/smoke.php
+          wp_cli eval 'require "/plugin/tests/smoke.php";'

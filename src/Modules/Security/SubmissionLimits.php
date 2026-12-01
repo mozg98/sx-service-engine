@@ -16,15 +16,29 @@ final class SubmissionLimits
         return $result === false ? null : $result === 1;
     }
 
-    public function release(string $key): void
+    public function claimOrder(string $key, int $expiry, int $now): ?bool
     {
         global $wpdb;
 
-        $this->query($wpdb->prepare(
-            'DELETE FROM %i WHERE rate_limit_key = %s',
+        $deleted = $this->query($wpdb->prepare(
+            'DELETE FROM %i WHERE rate_limit_key = %s AND rate_limit_expiry <= %d',
             $wpdb->prefix . 'wc_rate_limits',
-            $key
+            $key,
+            $now
         ));
+
+        return $deleted === false ? null : $this->claim($key, $expiry);
+    }
+
+    public function release(string $key, ?int $expiry = null): void
+    {
+        global $wpdb;
+
+        $table = $wpdb->prefix . 'wc_rate_limits';
+        $sql = $expiry === null
+            ? $wpdb->prepare('DELETE FROM %i WHERE rate_limit_key = %s', $table, $key)
+            : $wpdb->prepare('DELETE FROM %i WHERE rate_limit_key = %s AND rate_limit_expiry = %d', $table, $key, $expiry);
+        $this->query($sql);
     }
 
     public function allow(string $identity, int $now): ?bool

@@ -22,6 +22,10 @@ jobs:
             wp: '6.9.4'
             woo: '10.5.3'
             hpos: 'yes'
+          - php: '8.4'
+            wp: '7.1.5'
+            woo: '11.2.1'
+            hpos: 'no'
     services:
       db:
         image: mariadb:11.4

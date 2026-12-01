@@ -40,7 +40,7 @@ $variable->set_status('publish');
 $variable->update_meta_data('_sx_is_service', 'yes');
 $variable->update_meta_data('_sx_price_mode', 'monthly');
 $variable->save();
-foreach (['25000', '15000'] as $amount) {
+foreach (['25000', '15000.25'] as $amount) {
     $variation = new WC_Product_Variation();
     $variation->set_parent_id($variable->get_id());
     $variation->set_regular_price($amount);
@@ -48,7 +48,11 @@ foreach (['25000', '15000'] as $amount) {
     $variation->save();
 }
 $variable = wc_get_product($variable->get_id());
-sx_test(sx_test_price_text($variable->get_price_html()) === 'от 15 000 ₽ / мес.', 'PRICE-08 variable minimum');
+sx_test(sx_test_price_text($variable->get_price_html()) === 'от 15 000,25 ₽ / мес.', 'PRICE-08 variable minimum retains the fraction');
+$variable->update_meta_data('_sx_price_mode', 'fixed');
+$range = sx_test_price_text($variable->get_price_html());
+sx_test(str_contains($range, '15 000,25 ₽') && str_contains($range, '25 000 ₽'), 'PRICE-08 fixed variable range is native');
+$variable->update_meta_data('_sx_price_mode', 'monthly');
 $html = $variable->get_price_html();
 sx_test(PriceFormatter::format($html, $variable) === $html, 'PRICE-09 no repeated affixes');
 

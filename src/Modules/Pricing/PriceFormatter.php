@@ -52,15 +52,19 @@ final class PriceFormatter implements Module
                 return '';
             }
 
-            $minimum = reset($prices['price']);
-            $maximum = end($prices['price']);
-            $regular = reset($prices['regular_price']);
+            $activePrices = self::variationAmounts($prices['price'], 'get_price', $context);
+            $regularPrices = $fixed && $product->is_on_sale()
+                ? self::variationAmounts($prices['regular_price'], 'get_regular_price', $context)
+                : [];
+
+            $minimum = reset($activePrices);
+            $maximum = end($activePrices);
 
             $price = self::money($minimum);
             if ($fixed && (float) $minimum !== (float) $maximum) {
                 $price = wc_format_price_range($price, self::money($maximum));
-            } elseif ($fixed && $product->is_on_sale() && $regular === end($prices['regular_price'])) {
-                $price = wc_format_sale_price(self::money($regular), $price);
+            } elseif ($regularPrices !== [] && reset($regularPrices) === end($regularPrices)) {
+                $price = wc_format_sale_price(self::money(reset($regularPrices)), $price);
             }
 
             return $price . $product->get_price_suffix();
@@ -78,6 +82,36 @@ final class PriceFormatter implements Module
         }
 
         return $price . $product->get_price_suffix($raw);
+    }
+
+    private static function variationAmounts(array $prices, string $getter, string $context): array
+    {
+        if (get_woocommerce_currency() !== 'RUB') {
+            return $prices;
+        }
+
+        foreach ($prices as $id => $rounded) {
+            $variation = wc_get_product($id);
+            if (!$variation) {
+                continue;
+            }
+
+            $raw = $variation->$getter();
+            if ($raw === '') {
+                continue;
+            }
+
+            $amount = self::displayAmount($variation, $raw, $context);
+            // WooCommerce rounds variation arrays to store precision before display.
+            // Keep a third-party variation price if it differs from the native value.
+            if (wc_format_decimal((float) $amount, wc_get_price_decimals()) === (string) $rounded) {
+                $prices[$id] = $amount;
+            }
+        }
+
+        asort($prices, SORT_NUMERIC);
+
+        return $prices;
     }
 
     private static function displayAmount(WC_Product $product, string $raw, string $context): float|string

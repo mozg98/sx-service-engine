@@ -58,8 +58,9 @@ final class QuoteStatus implements Module
 
     public function excludeFromAnalytics(array $statuses): array
     {
-        if (!in_array(self::POST_STATUS, $statuses, true)) {
-            $statuses[] = self::POST_STATUS;
+        // Analytics adds the wc- prefix itself before building its queries.
+        if (!in_array(self::STATUS, $statuses, true)) {
+            $statuses[] = self::STATUS;
         }
 
         return $statuses;

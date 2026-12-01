@@ -20,6 +20,9 @@ final class Antispam implements Module
 
     public function register(): void
     {
+        // Older WooCommerce schedules the cleanup hook without loading its listener.
+        class_exists(\WC_Rate_Limiter::class);
+
         add_action('woocommerce_checkout_before_order_review', [$this, 'render']);
         add_action('woocommerce_after_checkout_validation', [$this, 'validate'], PHP_INT_MAX, 2);
         add_action('woocommerce_checkout_create_order', [$this, 'ensureValidated'], 5);

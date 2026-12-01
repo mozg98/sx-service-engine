@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Automattic\WooCommerce\Admin\API\Reports\Orders\Stats\DataStore as OrderStats;
 use SX\ServiceEngine\Modules\Cart\CartService;
 use SX\ServiceEngine\Modules\Checkout\CheckoutFields;
 use SX\ServiceEngine\Modules\Checkout\CheckoutOrderData;
@@ -237,7 +238,7 @@ add_action('woocommerce_payment_complete', static function () use (&$paymentComp
 
 $before = count(wc_get_orders(['status' => QuoteStatus::STATUS, 'limit' => -1, 'return' => 'ids']));
 $response = sx_test_checkout($submitted);
-sx_test(($response['result'] ?? '') === 'success', 'Classic WooCommerce checkout succeeds: ' . ($response['result'] ?? 'missing response'));
+sx_test(($response['result'] ?? '') === 'success', 'SEC-03 the same token succeeds on retry after creation failure');
 
 $quotes = wc_get_orders(['status' => QuoteStatus::STATUS, 'limit' => -1, 'orderby' => 'ID', 'order' => 'DESC']);
 sx_test(count($quotes) === $before + 1, 'Exactly one quote is persisted');
@@ -257,7 +258,19 @@ sx_test(
     && in_array('customer@example.com', array_column($mails, 'to'), true),
     'Administrator and customer notifications were queued for mail'
 );
-sx_test(in_array(QuoteStatus::POST_STATUS, apply_filters('woocommerce_analytics_excluded_order_statuses', []), true), 'Quote excluded from analytics');
+$order->set_total(777);
+$order->save();
+OrderStats::sync_order($order->get_id());
+$sale = wc_create_order();
+$sale->set_total(123);
+$sale->set_status('completed');
+$sale->save();
+OrderStats::sync_order($sale->get_id());
+$report = (new OrderStats())->get_data([
+    'after' => current_datetime()->modify('-1 day')->format('Y-m-d H:i:s'),
+    'before' => current_datetime()->modify('+1 day')->format('Y-m-d H:i:s'),
+]);
+sx_test((float) ($report->totals->total_sales ?? -1) === 123.0, 'Analytics includes a real sale and excludes the positive-value quote');
 
 WC()->cart->add_to_cart($service->get_id());
 $errors = new WP_Error();
@@ -305,5 +318,8 @@ sx_test($limits->allow($identity, $now + 900), 'Rate limit resets for the next w
 
 $expiredKey = 'sxse-quote-form-fixture-' . wp_generate_uuid4();
 sx_test($limits->claim($expiredKey, time() - 3) === true, 'Expired limiter fixture is written');
-do_action('woocommerce_cleanup_rate_limits');
+$cleanup = has_action('woocommerce_cleanup_rate_limits_wrapper')
+    ? 'woocommerce_cleanup_rate_limits_wrapper'
+    : 'woocommerce_cleanup_rate_limits';
+do_action($cleanup);
 sx_test($limits->claim($expiredKey, time() + 60) === true, 'WooCommerce cleanup removes expired SX rows');

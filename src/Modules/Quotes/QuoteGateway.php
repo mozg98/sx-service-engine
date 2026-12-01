@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SX\ServiceEngine\Modules\Quotes;
 
 use SX\ServiceEngine\Modules\Cart\CartService;
+use SX\ServiceEngine\Modules\Security\SubmissionLimits;
 use WC_Order;
 use WC_Payment_Gateway;
 
@@ -31,7 +32,29 @@ final class QuoteGateway extends WC_Payment_Gateway
 
     public function process_payment($order_id): array
     {
-        $order = wc_get_order($order_id);
+        $orderId = absint($order_id);
+        if (!$orderId) {
+            return $this->failed();
+        }
+
+        $limits = new SubmissionLimits();
+        $key = 'sxse-quote-order-' . $orderId;
+        $now = time();
+        $expiry = $now + 300;
+        if ($limits->claimOrder($key, $expiry, $now) !== true) {
+            return $this->failed();
+        }
+
+        try {
+            return $this->submit($orderId);
+        } finally {
+            $limits->release($key, $expiry);
+        }
+    }
+
+    private function submit(int $orderId): array
+    {
+        $order = wc_get_order($orderId);
 
         if (
             !$order instanceof WC_Order
@@ -56,10 +79,10 @@ final class QuoteGateway extends WC_Payment_Gateway
             }
 
             do_action(self::SUBMITTED, $order);
-        }
 
-        if (WC()->cart) {
-            WC()->cart->empty_cart();
+            if (WC()->cart) {
+                WC()->cart->empty_cart();
+            }
         }
 
         return ['result' => 'success', 'redirect' => $this->get_return_url($order)];

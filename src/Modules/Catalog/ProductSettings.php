@@ -35,7 +35,7 @@ final class ProductSettings implements Module
                 'fixed' => __('Фиксированная', 'sx-service-engine'),
                 'from' => __('От указанной суммы', 'sx-service-engine'),
                 'request' => __('По запросу', 'sx-service-engine'),
-                'monthly' => __('В месяц', 'sx-service-engine'),
+                'monthly' => __('Ежемесячная стоимость от', 'sx-service-engine'),
             ],
         ]);
         woocommerce_wp_select([

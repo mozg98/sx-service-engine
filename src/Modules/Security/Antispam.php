@@ -6,6 +6,8 @@ namespace SX\ServiceEngine\Modules\Security;
 
 use SX\ServiceEngine\Core\Module;
 use SX\ServiceEngine\Modules\Cart\CartService;
+use SX\ServiceEngine\Modules\Quotes\QuoteStatus;
+use WC_Order;
 use WP_Error;
 
 final class Antispam implements Module
@@ -14,13 +16,17 @@ final class Antispam implements Module
     private const TOKEN = 'sx_submission_token';
     private const TOKEN_LIFETIME = 7200;
 
-    private bool $validated = false;
+    private ?string $claimedKey = null;
 
     public function register(): void
     {
+        // Older WooCommerce schedules the cleanup hook without loading its listener.
+        class_exists(\WC_Rate_Limiter::class);
+
         add_action('woocommerce_checkout_before_order_review', [$this, 'render']);
         add_action('woocommerce_after_checkout_validation', [$this, 'validate'], PHP_INT_MAX, 2);
         add_action('woocommerce_checkout_create_order', [$this, 'ensureValidated'], 5);
+        add_action('woocommerce_checkout_order_exception', [$this, 'releaseAfterOrderError']);
     }
 
     public function render(): void
@@ -45,7 +51,7 @@ final class Antispam implements Module
 
     public function validate(array $data, WP_Error $errors): void
     {
-        $this->validated = false;
+        $this->claimedKey = null;
         if (CartService::mode() !== CartService::QUOTE || $errors->has_errors() || wc_notice_count('error')) {
             return;
         }
@@ -81,27 +87,55 @@ final class Antispam implements Module
 
         $key = 'sxse-quote-form-' . $signature;
         $store = new SubmissionLimits();
-        if (!$store->claim($key, (int) $expiry)) {
+        $claim = $store->claim($key, (int) $expiry);
+        if ($claim === null) {
+            $errors->add('sx_quote_storage', $this->storageMessage());
+
+            return;
+        }
+
+        if (!$claim) {
             $errors->add('sx_quote_duplicate', __('Эта форма уже отправляется. Проверьте подтверждение или обновите страницу.', 'sx-service-engine'));
 
             return;
         }
 
-        if (!$store->allow($this->rateIdentity($session), $now)) {
+        $allowed = $store->allow($this->rateIdentity($session), $now);
+        if (!$allowed) {
             $store->release($key);
-            $errors->add('sx_quote_rate_limit', __('Слишком много запросов. Повторите попытку через несколько минут.', 'sx-service-engine'));
+            if ($allowed === null) {
+                $errors->add('sx_quote_storage', $this->storageMessage());
+            } else {
+                $errors->add('sx_quote_rate_limit', __('Слишком много запросов. Повторите попытку через несколько минут.', 'sx-service-engine'));
+            }
 
             return;
         }
 
-        $this->validated = true;
+        $this->claimedKey = $key;
     }
 
     public function ensureValidated(): void
     {
-        if (CartService::mode() === CartService::QUOTE && !$this->validated) {
+        if (CartService::mode() === CartService::QUOTE && $this->claimedKey === null) {
             throw new \RuntimeException($this->invalidFormMessage());
         }
+    }
+
+    public function releaseAfterOrderError(WC_Order $order): void
+    {
+        if ($this->claimedKey === null || $order->has_status(QuoteStatus::STATUS)) {
+            return;
+        }
+
+        // WooCommerce caught an order-creation exception before the quote gateway was run.
+        (new SubmissionLimits())->release($this->claimedKey);
+        $this->claimedKey = null;
+    }
+
+    private function storageMessage(): string
+    {
+        return __('Запрос временно недоступен. Повторите попытку позже.', 'sx-service-engine');
     }
 
     private function sessionId(): string

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: SX Service Engine
  * Description: Service catalog and quote checkout for WooCommerce.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires at least: 6.5
  * Requires PHP: 8.2
  * Requires Plugins: woocommerce

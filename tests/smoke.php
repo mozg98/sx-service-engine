@@ -46,6 +46,7 @@ function sx_test_product(string $name, string $price, bool $isQuote): WC_Product
 function sx_test_checkout(array $data): array
 {
     $_POST = wp_slash($data);
+    $_REQUEST = $_POST;
     ob_start();
     try {
         WC()->checkout()->process_checkout();
@@ -149,6 +150,7 @@ sx_test(in_array('sx_callback_date', $errors->get_error_codes(), true), 'Invalid
 if (!defined('DOING_AJAX')) {
     define('DOING_AJAX', true);
 }
+wc_maybe_define_constant('WOOCOMMERCE_CHECKOUT', true);
 add_filter('wp_die_ajax_handler', static fn () => static function (): void {
     throw new SXTestCheckoutResponse();
 });
@@ -182,6 +184,18 @@ WC()->cart->add_to_cart($service->get_id());
 $errors = new WP_Error();
 do_action('woocommerce_after_checkout_validation', $submitted, $errors);
 sx_test(in_array('sx_quote_duplicate', $errors->get_error_codes(), true), 'Repeated submission token is rejected');
+
+ob_start();
+do_action('woocommerce_checkout_before_order_review');
+$securityFields = (string) ob_get_clean();
+sx_test(preg_match('/name="sx_submission_token" value="([^"]+)"/', $securityFields, $matches) === 1, 'Fresh form gets a new signed token');
+$mails = [];
+$response = sx_test_checkout(array_replace($submitted, [
+    'billing_email' => '',
+    'sx_submission_token' => $matches[1],
+]));
+sx_test(($response['result'] ?? '') === 'success', 'Email is optional in guest quote checkout: ' . wp_json_encode($response));
+sx_test(array_column($mails, 'to') === ['admin@example.com'], 'Quote without an email only notifies the administrator');
 
 $limits = new SubmissionLimits();
 $identity = wp_generate_uuid4();

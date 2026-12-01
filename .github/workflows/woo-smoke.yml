@@ -53,7 +53,7 @@ jobs:
 
           docker pull "$PHP_IMAGE"
           docker run --rm --entrypoint sh -v "$PWD:/plugin:ro" "$PHP_IMAGE" \
-            -c 'find /plugin -type f -name "*.php" -exec php -l {} \; | tee /tmp/lint; ! grep -q "Errors parsing" /tmp/lint'
+            -c 'find /plugin -type f -name "*.php" -exec sh -c '"'"'for file do php -l "$file" || exit; done'"'"' sh {} +'
 
           site="$RUNNER_TEMP/sx-wordpress"
           mkdir "$site"

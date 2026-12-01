@@ -22,12 +22,15 @@ final class QuoteStatus implements Module
         add_filter('woocommerce_order_needs_payment', [$this, 'needsPayment'], 30, 2);
         add_filter('woocommerce_valid_order_statuses_for_payment_complete', [$this, 'paymentCompleteStatuses'], 30, 2);
         add_filter('woocommerce_order_hold_stock_minutes', [$this, 'holdStockMinutes'], 20, 2);
+        add_filter('woocommerce_create_order', [$this, 'separatePendingOrders']);
         add_action('woocommerce_checkout_create_order', [$this, 'markQuote'], 30);
     }
 
     public static function isQuote(WC_Order $order): bool
     {
-        return $order->has_status(self::STATUS) || $order->get_meta(self::ORDER_META) === 'yes';
+        return $order->has_status(self::STATUS)
+            || $order->get_meta(self::ORDER_META) === 'yes'
+            || $order->get_payment_method() === QuoteGateway::ID;
     }
 
     public function registerStatus(): void
@@ -77,13 +80,27 @@ final class QuoteStatus implements Module
         return self::isQuote($order) ? 0 : $minutes;
     }
 
+    public function separatePendingOrders(mixed $orderId): mixed
+    {
+        if ($orderId || !WC()->session) {
+            return $orderId;
+        }
+
+        $pending = wc_get_order((int) WC()->session->get('order_awaiting_payment'));
+        if (
+            $pending instanceof WC_Order
+            && self::isQuote($pending) !== (CartService::mode() === CartService::QUOTE)
+        ) {
+            WC()->session->__unset('order_awaiting_payment');
+        }
+
+        return $orderId;
+    }
+
     public function markQuote(WC_Order $order): void
     {
         if (CartService::mode() === CartService::QUOTE) {
             $order->update_meta_data(self::ORDER_META, 'yes');
-        } else {
-            // WooCommerce may reuse a pending order after an interrupted checkout.
-            $order->delete_meta_data(self::ORDER_META);
         }
     }
 }

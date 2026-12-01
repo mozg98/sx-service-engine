@@ -1,0 +1,80 @@
+name: WooCommerce smoke test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.2'
+            wp: '6.5.8'
+            woo: '8.9.3'
+            hpos: 'no'
+          - php: '8.4'
+            wp: '6.9.4'
+            woo: '10.5.3'
+            hpos: 'yes'
+    services:
+      db:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: wordpress
+          MARIADB_USER: wordpress
+          MARIADB_PASSWORD: test-password
+          MARIADB_ROOT_PASSWORD: test-root-password
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Lint and test on a fresh WordPress install
+        env:
+          PHP_IMAGE: wordpress:cli-php${{ matrix.php }}
+          WP_VERSION: ${{ matrix.wp }}
+          WOO_VERSION: ${{ matrix.woo }}
+          SX_HPOS: ${{ matrix.hpos }}
+          DB_PORT: ${{ job.services.db.ports[3306] }}
+        run: |
+          set -euo pipefail
+
+          docker pull "$PHP_IMAGE"
+          docker run --rm --entrypoint sh -v "$PWD:/plugin:ro" "$PHP_IMAGE" \
+            -c 'find /plugin -type f -name "*.php" -exec sh -c '"'"'for file do php -l "$file" || exit; done'"'"' sh {} +'
+
+          site="$RUNNER_TEMP/sx-wordpress"
+          mkdir "$site"
+          wp_cli() {
+            docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e SX_HPOS \
+              -v "$site:/var/www/html" -v "$PWD:/plugin:ro" --entrypoint php "$PHP_IMAGE" \
+              -d memory_limit=512M /usr/local/bin/wp --path=/var/www/html "$@"
+          }
+
+          wp_cli core download --version="$WP_VERSION"
+          wp_cli config create --dbname=wordpress --dbuser=wordpress --dbpass=test-password --dbhost="127.0.0.1:$DB_PORT"
+          wp_cli config set WP_HTTP_BLOCK_EXTERNAL true --raw
+          wp_cli config set DISABLE_WP_CRON true --raw
+          wp_cli core install --url=http://sx.test --title=SX --admin_user=test-admin \
+            --admin_email=admin@example.com --admin_password=test-admin-password --skip-email
+          curl -fsSL --retry 2 "https://downloads.wordpress.org/plugin/woocommerce.$WOO_VERSION.zip" -o "$site/woocommerce.zip"
+          wp_cli plugin install /var/www/html/woocommerce.zip --activate
+          mkdir -p "$site/wp-content/plugins/sx-service-engine"
+          cp -r sx-service-engine.php src "$site/wp-content/plugins/sx-service-engine/"
+          wp_cli plugin activate sx-service-engine
+          wp_cli option update woocommerce_custom_orders_table_enabled "$SX_HPOS"
+          wp_cli option update woocommerce_cod_settings '{"enabled":"yes","enable_for_virtual":"yes"}' --format=json
+          wp_cli eval 'require "/plugin/tests/smoke.php";'
+          wp_cli eval 'define("SX_PURCHASE_SMOKE", true); require "/plugin/tests/smoke.php";'

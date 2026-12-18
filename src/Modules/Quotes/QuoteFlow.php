@@ -54,6 +54,10 @@ final class QuoteFlow implements Module
 
     public function couponsEnabled(bool $enabled): bool
     {
+        if (!did_action('wp_loaded') || (is_admin() && !wp_doing_ajax())) {
+            return $enabled;
+        }
+
         return $enabled && CartService::mode() !== CartService::QUOTE;
     }
 

@@ -32,6 +32,10 @@ final class CartService implements Module
 
     public static function mode(?WC_Cart $cart = null): string
     {
+        if (!did_action('wp_loaded')) {
+            return self::EMPTY;
+        }
+
         $cart ??= WC()->cart;
 
         if (!$cart) {
@@ -116,9 +120,13 @@ final class CartService implements Module
 
     public function normalizeSavedQuantities(WC_Cart $cart): void
     {
+        if (!did_action('wp_loaded')) {
+            return;
+        }
+
         $changed = false;
 
-        foreach ($cart->get_cart() as $key => $item) {
+        foreach ($cart->get_cart_contents() as $key => $item) {
             $product = $item['data'] ?? null;
             if ($product instanceof WC_Product && $item['quantity'] > 1 && ServiceProduct::isService($product)) {
                 $cart->set_quantity($key, 1, false);

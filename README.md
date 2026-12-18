@@ -1,4 +1,4 @@
-# SX Service Engine 1.0.1
+# SX Service Engine 1.0.2
 
 Плагин WooCommerce для каталога услуг и приёма запросов стоимости.
 

@@ -19,17 +19,7 @@ update_option('woocommerce_price_decimal_sep', ',');
 update_option('woocommerce_price_num_decimals', 0);
 
 $product = sx_test_product('RUB service fixture', '50000', true);
-$minimumText = sx_test_price_text($product->get_price_html());
-if ($minimumText !== 'от 50 000 ₽') {
-    echo 'PRICE-01 diagnostics: ' . wp_json_encode([
-        'actual' => $minimumText,
-        'active' => get_option('active_plugins'),
-        'formatter' => has_filter('woocommerce_get_price_html', [PriceFormatter::class, 'format']),
-        'currency' => get_woocommerce_currency(),
-        'raw' => $product->get_price(),
-    ], JSON_UNESCAPED_UNICODE) . PHP_EOL;
-}
-sx_test($minimumText === 'от 50 000 ₽', 'PRICE-01 RUB minimum');
+sx_test(sx_test_price_text($product->get_price_html()) === 'от 50 000 ₽', 'PRICE-01 RUB minimum');
 $product->update_meta_data('_sx_price_mode', 'fixed');
 sx_test(sx_test_price_text($product->get_price_html()) === '50 000 ₽', 'PRICE-02 RUB fixed');
 $product->update_meta_data('_sx_price_mode', 'request');

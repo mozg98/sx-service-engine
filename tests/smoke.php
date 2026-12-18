@@ -142,6 +142,18 @@ WC()->cart->set_quantity($line, 3);
 do_action('woocommerce_cart_loaded_from_session', WC()->cart);
 sx_test(WC()->cart->get_cart_item($line)['quantity'] === 1, 'Saved cart quantities normalize after a product becomes a service');
 sx_test(CartService::mode() === CartService::QUOTE, 'Marked product uses quote flow');
+sx_test(!apply_filters('woocommerce_coupons_enabled', true), 'Quote cart disables coupons after wp_loaded');
+
+// Reproduce the init-time coupon check with a non-empty quote cart.
+$loadedCount = $GLOBALS['wp_actions']['wp_loaded'];
+try {
+    unset($GLOBALS['wp_actions']['wp_loaded']);
+    sx_test(CartService::mode() === CartService::EMPTY, 'Cart mode stays neutral before wp_loaded');
+    sx_test(apply_filters('woocommerce_coupons_enabled', true), 'Early coupon check preserves enabled state');
+    sx_test(!apply_filters('woocommerce_coupons_enabled', false), 'Early coupon check preserves disabled state');
+} finally {
+    $GLOBALS['wp_actions']['wp_loaded'] = $loadedCount;
+}
 sx_test(!apply_filters('woocommerce_add_to_cart_validation', true, $standard->get_id(), 1), 'Regular product cannot be added to quote cart');
 wc_clear_notices();
 sx_test(
